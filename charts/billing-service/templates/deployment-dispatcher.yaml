@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "billing-service.fullname" . }}-dispatcher
+  labels:
+    {{- include "billing-service.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dispatcher
+spec:
+  replicas: {{ .Values.dispatcher.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "billing-service.labels" . | nindent 6 }}
+      app.kubernetes.io/component: dispatcher
+  template:
+    metadata:
+      labels:
+        {{- include "billing-service.labels" . | nindent 8 }}
+        app.kubernetes.io/component: dispatcher
+    spec:
+      containers:
+        - name: dispatcher
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}-dispatcher"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "billing-service.fullname" . }}-config
+            - secretRef:
+                name: {{ include "billing-service.fullname" . }}-secret
+          resources:
+            {{- toYaml .Values.dispatcher.resources | nindent 12 }}

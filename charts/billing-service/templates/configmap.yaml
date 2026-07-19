@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "billing-service.fullname" . }}-config
+  labels:
+    {{- include "billing-service.labels" . | nindent 4 }}
+data:
+  BILLING_PORT: {{ .Values.server.port | quote }}
+  BILLING_DB_DSN: {{ .Values.config.billingDbDsn | quote }}
+  BILLING_AMQP_URL: {{ .Values.config.billingAmqpUrl | quote }}
+  BILLING_DISPATCH_INTERVAL_MS: {{ .Values.config.billingDispatchIntervalMs | quote }}
+  MP_BASE_URL: {{ .Values.config.mpBaseUrl | quote }}
+  BILLING_WEBHOOK_URL: {{ .Values.config.billingWebhookUrl | quote }}

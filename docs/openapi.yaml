@@ -1,0 +1,229 @@
+openapi: 3.0.3
+info:
+  title: Billing Service API
+  description: Orçamento (budget) and payment API for the mechanic-shop POS system.
+  version: "1.0.0"
+servers:
+  - url: http://localhost:8082/api/v1
+paths:
+  /budgets/{id}:
+    get:
+      summary: Get a budget by ID
+      parameters:
+        - $ref: '#/components/parameters/BudgetID'
+      responses:
+        '200':
+          description: Budget found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Budget'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /budgets/{id}/approve:
+    post:
+      summary: Approve a pending budget
+      parameters:
+        - $ref: '#/components/parameters/BudgetID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved_by]
+              properties:
+                approved_by:
+                  type: string
+      responses:
+        '200':
+          description: Budget approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Budget'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Invalid status transition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /budgets/{id}/reject:
+    post:
+      summary: Reject a pending budget
+      parameters:
+        - $ref: '#/components/parameters/BudgetID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Budget rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Budget'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Invalid status transition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /webhooks/mercadopago:
+    post:
+      summary: Mercado Pago payment webhook notification
+      parameters:
+        - name: X-Signature
+          in: header
+          schema:
+            type: string
+        - name: X-Request-Id
+          in: header
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                data:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+      responses:
+        '200':
+          description: Webhook processed
+        '401':
+          description: Signature verification failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /payments/{id}:
+    get:
+      summary: Get a payment by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Payment found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  parameters:
+    BudgetID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+    BudgetItem:
+      type: object
+      properties:
+        description:
+          type: string
+        amount_cents:
+          type: integer
+    Budget:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        os_id:
+          type: string
+          format: uuid
+        amount_cents:
+          type: integer
+        currency:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetItem'
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED, CANCELLED]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        budget_id:
+          type: string
+          format: uuid
+        mp_preference_id:
+          type: string
+        mp_payment_id:
+          type: string
+        amount_cents:
+          type: integer
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, FAILED, REFUNDED]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time

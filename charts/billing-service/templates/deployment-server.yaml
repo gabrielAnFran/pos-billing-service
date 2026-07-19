@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "billing-service.fullname" . }}-server
+  labels:
+    {{- include "billing-service.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  replicas: {{ .Values.server.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "billing-service.labels" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        {{- include "billing-service.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+    spec:
+      containers:
+        - name: server
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}-server"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.server.port }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "billing-service.fullname" . }}-config
+            - secretRef:
+                name: {{ include "billing-service.fullname" . }}-secret
+          livenessProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: {{ .Values.server.port }}
+          readinessProbe:
+            httpGet:
+              path: /api/v1/readyz
+              port: {{ .Values.server.port }}
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
