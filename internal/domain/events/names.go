@@ -75,11 +75,13 @@ type PaymentFailedPayload struct {
 
 type PaymentRefundedPayload struct {
 	PaymentID  string `json:"payment_id"`
+	OSID       string `json:"os_id"`
 	RefundedAt string `json:"refunded_at"`
 }
 
 type BudgetCancelledPayload struct {
 	BudgetID    string `json:"budget_id"`
+	OSID        string `json:"os_id"`
 	CancelledAt string `json:"cancelled_at"`
 }
 
@@ -98,11 +100,13 @@ type RequestPaymentCommandPayload struct {
 
 type RefundPaymentCommandPayload struct {
 	PaymentID   string `json:"payment_id"`
+	OSID        string `json:"os_id"`
 	MPPaymentID string `json:"mp_payment_id"`
 	Reason      string `json:"reason"`
 }
 
 type CancelBudgetCommandPayload struct {
 	BudgetID string `json:"budget_id"`
+	OSID     string `json:"os_id"`
 	Reason   string `json:"reason"`
 }

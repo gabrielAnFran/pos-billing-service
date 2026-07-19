@@ -57,6 +57,7 @@ func (uc *RefundPaymentUseCase) Handle(ctx context.Context, ev messaging.Event) 
 
 	payload := events.PaymentRefundedPayload{
 		PaymentID:  payment.ID.String(),
+		OSID:       cmd.OSID,
 		RefundedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	outEv, err := messaging.NewEvent(events.PaymentRefunded, ev.CorrelationID, ev.SagaID, payload)

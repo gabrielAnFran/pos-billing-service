@@ -51,6 +51,7 @@ func (uc *CancelBudgetUseCase) Handle(ctx context.Context, ev messaging.Event) e
 
 	payload := events.BudgetCancelledPayload{
 		BudgetID:    budget.ID.String(),
+		OSID:        cmd.OSID,
 		CancelledAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	outEv, err := messaging.NewEvent(events.BudgetCancelled, ev.CorrelationID, ev.SagaID, payload)
