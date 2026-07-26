@@ -51,8 +51,9 @@ func main() {
 	router := billinghttp.NewRouter(h, idempotencyRepo)
 
 	srv := &http.Server{
-		Addr:    ":" + cfg.Port,
-		Handler: router,
+		Addr:              ":" + cfg.Port,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
 	}
 
 	go func() {
