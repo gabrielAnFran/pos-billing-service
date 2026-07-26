@@ -83,7 +83,7 @@ func Idempotency(repo repositories.IdempotencyRepository) gin.HandlerFunc {
 			Key:          key,
 			RequestHash:  reqHash,
 			ResponseBody: respBody,
-			StatusCode:   rw.ResponseWriter.Status(),
+			StatusCode:   rw.Status(),
 			ExpiresAt:    time.Now().UTC().Add(24 * time.Hour),
 		})
 	}
