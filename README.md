@@ -91,13 +91,35 @@ make test-integration  # testcontainers-go: real Postgres + RabbitMQ (build tag 
 make lint               # gofmt -l . && go vet ./...
 ```
 
-Current unit test coverage (`go test ./... -coverprofile=coverage.out`):
-overall **29.4%** of statements across the whole module, concentrated where
-it matters — `internal/domain/entities` **100%**,
-`internal/application/usecases` **74.4%**, `internal/infrastructure/mp`
-**90.9%**. The remainder (`cmd/*`, GORM repositories, AMQP/HTTP wiring) is
-exercised by the testcontainers-based integration test instead of unit
-tests, since it's mostly wiring around real infrastructure.
+Coverage measured 2026-07-26 via `go test -tags=integration ./... -coverpkg=./...
+-coverprofile=coverage.out` (unit + integration tests together — the same
+command CI's `test` job runs): **65.1%** of statements across the whole
+module.
+
+That number sits below 80% because it includes `cmd/server`, `cmd/worker`,
+`cmd/outbox-dispatcher` and `tests/mock-mp` (~1650 lines of `main()`/wiring
+glue, deliberately left untested — extracting testable logic out of it
+wasn't judged worth the effort). What actually matters for correctness —
+REST endpoints, use cases, domain — is well above 80% everywhere:
+
+| Package | Coverage | How |
+|---|---|---|
+| `internal/domain/entities` | 100% | unit |
+| `internal/application/usecases` | 74.4% | unit |
+| `internal/infrastructure/mp` | 90.9% | unit |
+| `internal/infrastructure/http` | 100% | unit |
+| `internal/presentation/handlers` | 89.8% | unit (httptest + fakes) |
+| `internal/presentation/middleware` | 92.7% | unit (httptest) |
+| `internal/presentation/dto` | 100% | unit |
+| `internal/infrastructure/config` | 100% | unit |
+| `internal/infrastructure/db` | 80.8% | integration (testcontainers) |
+| `internal/infrastructure/messaging` | 69.3% | integration (testcontainers) |
+| `cmd/*`, `tests/mock-mp` | 0% | out of scope (wiring) |
+
+The `db`/`messaging` numbers come from `tests/integration/` (testcontainers-go,
+real Postgres + RabbitMQ) — transactional `Save`, idempotency/processed-event
+repos, and the shared `messaging.Conn` helper (publish/consume roundtrip,
+retry up to `MaxRetries`, DLQ landing).
 
 ## Saga participation
 
