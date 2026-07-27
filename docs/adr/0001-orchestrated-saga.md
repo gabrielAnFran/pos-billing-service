@@ -1,44 +1,48 @@
-# ADR 0001: Orchestrated Saga over Choreographed Saga
+# ADR 0001: Saga Orquestrada em vez de Saga Coreografada
 
 ## Status
-Accepted
+Aceito
 
-## Context
-The POS monolith is being split into 4 microservices (OS Service, Billing
-Service, Production Service, Saga Orchestrator). Flows like "generate budget
-→ approve → request payment → confirm payment → start production" span
-multiple services and must be coordinated with compensation on failure
-(e.g. a rejected budget or a failed payment must cancel the OS).
+## Contexto
+O monolito do PDV está sendo dividido em 4 microsserviços (OS Service,
+Billing Service, Production Service, Saga Orchestrator). Fluxos como "gerar
+orçamento → aprovar → solicitar pagamento → confirmar pagamento → iniciar
+produção" atravessam múltiplos serviços e precisam ser coordenados com
+compensação em caso de falha (por exemplo, um orçamento rejeitado ou um
+pagamento que falhou deve cancelar a OS).
 
-Two options were considered: a choreographed saga, where each service reacts
-to events published by its peers, or an orchestrated saga, where a central
-Saga Orchestrator service issues commands (`GenerateBudgetCommand`,
-`RequestPaymentCommand`, ...) and reacts to the resulting domain events to
-decide the next step or trigger compensation.
+Duas opções foram consideradas: uma saga coreografada, em que cada serviço
+reage a eventos publicados por seus pares, ou uma saga orquestrada, em que
+um serviço central Saga Orchestrator emite comandos (`GenerateBudgetCommand`,
+`RequestPaymentCommand`, ...) e reage aos eventos de domínio resultantes
+para decidir o próximo passo ou disparar a compensação.
 
-## Decision
-Use an orchestrated saga. The Saga Orchestrator owns the state machine for
-each business transaction; Billing Service (and its siblings) only know how
-to react to the commands addressed to them and emit domain events describing
-what happened — they have no knowledge of the overall flow.
+## Decisão
+Usar uma saga orquestrada. O Saga Orchestrator é dono da máquina de estados
+de cada transação de negócio; o Billing Service (e seus irmãos) só sabem
+reagir aos comandos endereçados a eles e emitir eventos de domínio
+descrevendo o que aconteceu — eles não têm conhecimento do fluxo geral.
 
-## Rationale
-- **Centralized audit log**: the orchestrator's saga state is a single place
-  to see where a given order-of-service is in its lifecycle, which matters
-  for a shop owner debugging "why is this budget stuck."
-- **Simpler compensation**: rollback logic (e.g. cancel a budget if payment
-  fails) lives in one place instead of being distributed across N services
-  each guessing what to undo.
-- **Decoupling**: Billing Service does not need to know about OS Service or
-  Production Service's existence, only the shared event/command contract on
-  `pos.events`/`pos.retry`. This keeps this service's test surface small and
-  its ownership boundary clean for a 4-way team split.
+## Justificativa
+- **Log de auditoria centralizado**: o estado da saga no orquestrador é um
+  único lugar para ver em que ponto do ciclo de vida está uma determinada
+  ordem de serviço, o que importa para o dono da oficina depurar "por que
+  esse orçamento está travado".
+- **Compensação mais simples**: a lógica de rollback (por exemplo, cancelar
+  um orçamento se o pagamento falhar) fica em um único lugar em vez de
+  distribuída entre N serviços, cada um tentando adivinhar o que desfazer.
+- **Desacoplamento**: o Billing Service não precisa saber da existência do
+  OS Service ou do Production Service, apenas do contrato compartilhado de
+  eventos/comandos em `pos.events`/`pos.retry`. Isso mantém a superfície de
+  testes deste serviço pequena e seu limite de responsabilidade bem
+  definido para uma divisão de equipe em 4 partes.
 
-## Consequences
-- The orchestrator becomes a single point of coordination logic; it must be
-  built carefully but that concentration is intentional at this scale.
-- Billing Service consumes commands (`GenerateBudgetCommand`,
-  `RequestPaymentCommand`, `RefundPaymentCommand`, `CancelBudgetCommand`) and
-  produces events (`BudgetGenerated`, `BudgetApproved`, `BudgetRejected`,
+## Consequências
+- O orquestrador se torna um ponto único de lógica de coordenação; ele
+  precisa ser construído com cuidado, mas essa concentração é intencional
+  nesta escala.
+- O Billing Service consome comandos (`GenerateBudgetCommand`,
+  `RequestPaymentCommand`, `RefundPaymentCommand`, `CancelBudgetCommand`) e
+  produz eventos (`BudgetGenerated`, `BudgetApproved`, `BudgetRejected`,
   `PaymentConfirmed`, `PaymentFailed`, `PaymentRefunded`, `BudgetCancelled`)
-  without ever addressing another service directly.
+  sem nunca se comunicar diretamente com outro serviço.

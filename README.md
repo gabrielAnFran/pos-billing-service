@@ -1,59 +1,64 @@
 # pos-billing-service
 
-Billing (orçamento/pagamento — budget & payment) microservice for the
-mechanic-shop POS system, split out from the original monolith as one of 4
-microservices in this challenge (OS Service, Billing Service, Production
-Service, Saga Orchestrator).
+Microsserviço de Billing (orçamento/pagamento) do sistema de PDV da oficina
+mecânica, extraído do monolito original como um dos 4 microsserviços deste
+desafio (OS Service, Billing Service, Production Service, Saga Orchestrator).
 
-It owns budget generation/approval and payment processing via Mercado Pago,
-communicating with the rest of the system exclusively through AMQP events on
-the shared `pos.events` topic exchange (see `internal/infrastructure/messaging/amqp.go`)
-and REST endpoints for synchronous approve/reject/webhook operations.
+Ele é responsável pela geração/aprovação de orçamentos e pelo processamento
+de pagamentos via Mercado Pago, comunicando-se com o restante do sistema
+exclusivamente através de eventos AMQP no exchange topic compartilhado
+`pos.events` (veja `internal/infrastructure/messaging/amqp.go`) e de
+endpoints REST para operações síncronas de aprovar/rejeitar/webhook.
 
-## Architecture
+## Arquitetura
 
-- `cmd/server` — Gin HTTP API (`GET/POST /api/v1/...`).
-- `cmd/worker` — AMQP consumer that handles commands addressed to this
-  service (`billing-service.events.q`).
-- `cmd/outbox-dispatcher` — polls the `outbox` table and publishes pending
-  domain events to RabbitMQ, implementing the transactional outbox pattern
-  so DB writes and event publication never diverge.
-- `tests/mock-mp` — standalone in-memory Mercado Pago stand-in used for
-  local development and integration tests.
+- `cmd/server` — API HTTP em Gin (`GET/POST /api/v1/...`).
+- `cmd/worker` — consumidor AMQP que trata os comandos endereçados a este
+  serviço (`billing-service.events.q`).
+- `cmd/outbox-dispatcher` — faz polling da tabela `outbox` e publica os
+  eventos de domínio pendentes no RabbitMQ, implementando o padrão
+  transactional outbox para que as escritas no banco e a publicação dos
+  eventos nunca fiquem divergentes.
+- `tests/mock-mp` — stand-in em memória, standalone, do Mercado Pago, usado
+  para desenvolvimento local e testes de integração.
 
-Each of `cmd/server`/`cmd/outbox-dispatcher`/`cmd/worker` runs
-`golang-migrate` against `migrations/` on startup, so schema changes ship
-with no separate migration step.
+Cada um de `cmd/server`/`cmd/outbox-dispatcher`/`cmd/worker` roda o
+`golang-migrate` contra `migrations/` na inicialização, de forma que
+mudanças de schema não exigem um passo de migração separado.
 
-## Mercado Pago integration
+## Integração com o Mercado Pago
 
-`internal/infrastructure/mp/client.go` is a thin HTTP client following MP's
-documented Checkout Pro + webhook contract:
+`internal/infrastructure/mp/client.go` é um cliente HTTP simples que segue o
+contrato documentado do Checkout Pro + webhook do MP:
 
 1. `RequestPaymentCommand` → `CreatePreference` (`POST /checkout/preferences`)
-   creates a checkout preference and a `PENDING` Payment row.
-2. MP notifies asynchronously via `POST /api/v1/webhooks/mercadopago`
+   cria uma preferência de checkout e um registro de Payment com status
+   `PENDING`.
+2. O MP notifica de forma assíncrona via `POST /api/v1/webhooks/mercadopago`
    (`{"action":"payment.updated","data":{"id":"<mp_payment_id>"}}`).
-3. The webhook handler verifies the `X-Signature`/`X-Request-Id` HMAC-SHA256
-   signature (`internal/infrastructure/mp/hmac.go`), then fetches the
-   payment (`GET /v1/payments/{id}`) to learn its actual status — MP's
-   documented pattern is "the webhook tells you something changed, you fetch
-   to see what."
-4. The payment is correlated back to our `PENDING` row via
-   `mp_preference_id == external_reference`, then confirmed/failed and an
-   outbox event (`PaymentConfirmed`/`PaymentFailed`) is emitted.
+3. O handler do webhook verifica a assinatura HMAC-SHA256 via
+   `X-Signature`/`X-Request-Id` (`internal/infrastructure/mp/hmac.go`) e, em
+   seguida, busca o pagamento (`GET /v1/payments/{id}`) para saber seu
+   status real — o padrão documentado do MP é "o webhook avisa que algo
+   mudou, você busca para ver o que mudou".
+4. O pagamento é correlacionado de volta ao nosso registro `PENDING` via
+   `mp_preference_id == external_reference`, sendo então
+   confirmado/reprovado e um evento de outbox (`PaymentConfirmed`/
+   `PaymentFailed`) é emitido.
 
-By default `MP_BASE_URL=http://mp-mock:9999` points at `tests/mock-mp`, a
-simple in-memory stand-in (no persistence) that exposes the same 3 endpoints
-plus a test-only `POST /simulate-webhook` helper that drives the full
-webhook code path end-to-end (HMAC verification included, no-op locally
-since `MP_WEBHOOK_SECRET` is unset). To integrate against the real MP
-sandbox/production API, set `MP_BASE_URL=https://api.mercadopago.com`,
-`MP_ACCESS_TOKEN`, and `MP_WEBHOOK_SECRET` — no code changes required.
+Por padrão, `MP_BASE_URL=http://mp-mock:9999` aponta para `tests/mock-mp`,
+um stand-in simples em memória (sem persistência) que expõe os mesmos 3
+endpoints, além de um helper `POST /simulate-webhook`, disponível apenas em
+testes, que percorre todo o fluxo de código do webhook de ponta a ponta
+(incluindo verificação HMAC, que é um no-op localmente já que
+`MP_WEBHOOK_SECRET` não está definida). Para integrar com a API real do MP
+(sandbox/produção), basta definir `MP_BASE_URL=https://api.mercadopago.com`,
+`MP_ACCESS_TOKEN` e `MP_WEBHOOK_SECRET` — nenhuma mudança de código é
+necessária.
 
-## Running locally
+## Rodando localmente
 
-Standalone (needs Postgres + RabbitMQ reachable via the DSNs below):
+Standalone (precisa de Postgres + RabbitMQ acessíveis pelas DSNs abaixo):
 
 ```sh
 export BILLING_DB_DSN="postgres://postgres:postgres@localhost:5432/billing?sslmode=disable"
@@ -65,75 +70,76 @@ go run ./cmd/outbox-dispatcher &
 go run ./cmd/worker &
 ```
 
-As part of the full stack, this service is one of the compose services
-defined in `pos-saga-orchestrator/deploy/local/docker-compose.yml`
-(sibling repo) alongside OS Service, Production Service, Postgres,
-RabbitMQ, and this service's `mp-mock`.
+Como parte da stack completa, este serviço é um dos serviços compostos
+definidos em `pos-saga-orchestrator/deploy/local/docker-compose.yml`
+(repositório irmão), junto com OS Service, Production Service, Postgres,
+RabbitMQ e o `mp-mock` deste serviço.
 
-## Environment variables
+## Variáveis de ambiente
 
-| Variable | Default | Purpose |
+| Variável | Padrão | Finalidade |
 |---|---|---|
-| `BILLING_PORT` | `8082` | HTTP server port |
-| `BILLING_DB_DSN` | `postgres://postgres:postgres@localhost:5432/billing?sslmode=disable` | Postgres DSN |
-| `BILLING_AMQP_URL` | `amqp://guest:guest@localhost:5672/` | RabbitMQ URL |
-| `BILLING_DISPATCH_INTERVAL_MS` | `500` | Outbox dispatcher poll interval |
-| `MP_BASE_URL` | `http://mp-mock:9999` | Mercado Pago API base URL |
-| `MP_ACCESS_TOKEN` | `` | MP access token (empty = mock mode) |
-| `MP_WEBHOOK_SECRET` | `` | MP webhook HMAC secret (empty = verification skipped) |
-| `BILLING_WEBHOOK_URL` | `http://billing-service:8082/api/v1/webhooks/mercadopago` | Used by `tests/mock-mp` to call back into this service |
+| `BILLING_PORT` | `8082` | Porta do servidor HTTP |
+| `BILLING_DB_DSN` | `postgres://postgres:postgres@localhost:5432/billing?sslmode=disable` | DSN do Postgres |
+| `BILLING_AMQP_URL` | `amqp://guest:guest@localhost:5672/` | URL do RabbitMQ |
+| `BILLING_DISPATCH_INTERVAL_MS` | `500` | Intervalo de polling do outbox dispatcher |
+| `MP_BASE_URL` | `http://mp-mock:9999` | URL base da API do Mercado Pago |
+| `MP_ACCESS_TOKEN` | `` | Token de acesso do MP (vazio = modo mock) |
+| `MP_WEBHOOK_SECRET` | `` | Segredo HMAC do webhook do MP (vazio = verificação ignorada) |
+| `BILLING_WEBHOOK_URL` | `http://billing-service:8082/api/v1/webhooks/mercadopago` | Usado pelo `tests/mock-mp` para chamar de volta este serviço |
 
-## Testing
+## Testes
 
 ```sh
-make test              # unit tests, no external deps, -coverprofile=coverage.out
-make test-integration  # testcontainers-go: real Postgres + RabbitMQ (build tag `integration`)
+make test              # testes unitarios, sem dependencias externas, -coverprofile=coverage.out
+make test-integration  # testcontainers-go: Postgres + RabbitMQ reais (build tag `integration`)
 make lint               # gofmt -l . && go vet ./...
 ```
 
-Coverage measured 2026-07-26 via `go test -tags=integration ./... -coverpkg=./...
--coverprofile=coverage.out` (unit + integration tests together — the same
-command CI's `test` job runs): **65.1%** of statements across the whole
-module.
+Cobertura medida em 2026-07-26 via `go test -tags=integration ./... -coverpkg=./...
+-coverprofile=coverage.out` (testes unitários + integração juntos — o mesmo
+comando que o job `test` do CI roda): **65,1%** das statements em todo o
+módulo.
 
-That number sits below 80% because it includes `cmd/server`, `cmd/worker`,
-`cmd/outbox-dispatcher` and `tests/mock-mp` (~1650 lines of `main()`/wiring
-glue, deliberately left untested — extracting testable logic out of it
-wasn't judged worth the effort). What actually matters for correctness —
-REST endpoints, use cases, domain — is well above 80% everywhere:
+Esse número fica abaixo de 80% porque inclui `cmd/server`, `cmd/worker`,
+`cmd/outbox-dispatcher` e `tests/mock-mp` (~1650 linhas de wiring de
+`main()`, deliberadamente deixadas sem teste — extrair lógica testável
+dali não foi considerado um esforço que valesse a pena). O que realmente
+importa para a corretude — endpoints REST, casos de uso, domínio — está
+bem acima de 80% em todos os lugares:
 
-| Package | Coverage | How |
+| Pacote | Cobertura | Como |
 |---|---|---|
-| `internal/domain/entities` | 100% | unit |
-| `internal/application/usecases` | 74.4% | unit |
-| `internal/infrastructure/mp` | 90.9% | unit |
-| `internal/infrastructure/http` | 100% | unit |
-| `internal/presentation/handlers` | 89.8% | unit (httptest + fakes) |
-| `internal/presentation/middleware` | 92.7% | unit (httptest) |
-| `internal/presentation/dto` | 100% | unit |
-| `internal/infrastructure/config` | 100% | unit |
-| `internal/infrastructure/db` | 80.8% | integration (testcontainers) |
-| `internal/infrastructure/messaging` | 69.3% | integration (testcontainers) |
-| `cmd/*`, `tests/mock-mp` | 0% | out of scope (wiring) |
+| `internal/domain/entities` | 100% | unitário |
+| `internal/application/usecases` | 74.4% | unitário |
+| `internal/infrastructure/mp` | 90.9% | unitário |
+| `internal/infrastructure/http` | 100% | unitário |
+| `internal/presentation/handlers` | 89.8% | unitário (httptest + fakes) |
+| `internal/presentation/middleware` | 92.7% | unitário (httptest) |
+| `internal/presentation/dto` | 100% | unitário |
+| `internal/infrastructure/config` | 100% | unitário |
+| `internal/infrastructure/db` | 80.8% | integração (testcontainers) |
+| `internal/infrastructure/messaging` | 69.3% | integração (testcontainers) |
+| `cmd/*`, `tests/mock-mp` | 0% | fora de escopo (wiring) |
 
-The `db`/`messaging` numbers come from `tests/integration/` (testcontainers-go,
-real Postgres + RabbitMQ) — transactional `Save`, idempotency/processed-event
-repos, and the shared `messaging.Conn` helper (publish/consume roundtrip,
-retry up to `MaxRetries`, DLQ landing).
+Os números de `db`/`messaging` vêm de `tests/integration/` (testcontainers-go,
+Postgres + RabbitMQ reais) — `Save` transacional, os repositórios de
+idempotência/processed-event e o helper compartilhado `messaging.Conn`
+(round-trip de publish/consume, retry até `MaxRetries`, envio para a DLQ).
 
-## Saga participation
+## Participação na saga
 
-**Produces** (on `pos.events`, consumed by the Saga Orchestrator):
+**Produz** (em `pos.events`, consumido pelo Saga Orchestrator):
 `BudgetGenerated`, `BudgetApproved`, `BudgetRejected`, `PaymentConfirmed`,
 `PaymentFailed`, `PaymentRefunded`, `BudgetCancelled`.
 
-**Consumes** (bound to `billing-service.events.q`):
+**Consome** (vinculado a `billing-service.events.q`):
 `GenerateBudgetCommand`, `RequestPaymentCommand`, `RefundPaymentCommand`,
 `CancelBudgetCommand`.
 
-This service never addresses OS Service or Production Service directly —
-see `docs/adr/0001-orchestrated-saga.md` for why the saga is orchestrated
-rather than choreographed.
+Este serviço nunca se comunica diretamente com o OS Service ou o
+Production Service — veja `docs/adr/0001-orchestrated-saga.md` para
+entender por que a saga é orquestrada em vez de coreografada.
 
 ## Docker
 
@@ -144,12 +150,13 @@ docker build --build-arg TARGET=cmd/worker -t billing-service:worker .
 docker build --build-arg TARGET=tests/mock-mp -t billing-service:mock-mp .
 ```
 
-One multi-stage `Dockerfile` builds all four binaries via `--build-arg
-TARGET=<path>`, keeping a single distroless-based image definition instead
-of maintaining parallel Dockerfiles.
+Um único `Dockerfile` multi-stage builda os quatro binários via
+`--build-arg TARGET=<path>`, mantendo uma única definição de imagem baseada
+em distroless em vez de manter Dockerfiles paralelos.
 
 ## Helm
 
-`charts/billing-service` deploys 3 Deployments (server, dispatcher, worker),
-one Service (server only), a ConfigMap for non-secret config, a Secret for
-`MP_ACCESS_TOKEN`/`MP_WEBHOOK_SECRET`, and an HPA on the server Deployment.
+`charts/billing-service` faz deploy de 3 Deployments (server, dispatcher,
+worker), um Service (apenas para o server), um ConfigMap para configuração
+não sensível, um Secret para `MP_ACCESS_TOKEN`/`MP_WEBHOOK_SECRET`, e um HPA
+no Deployment do server.
