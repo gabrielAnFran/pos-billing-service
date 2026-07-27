@@ -1,19 +1,19 @@
 openapi: 3.0.3
 info:
   title: Billing Service API
-  description: Orçamento (budget) and payment API for the mechanic-shop POS system.
+  description: API de orçamento e pagamento do sistema de PDV da oficina mecânica.
   version: "1.0.0"
 servers:
   - url: http://localhost:8082/api/v1
 paths:
   /budgets/{id}:
     get:
-      summary: Get a budget by ID
+      summary: Busca um orçamento pelo ID
       parameters:
         - $ref: '#/components/parameters/BudgetID'
       responses:
         '200':
-          description: Budget found
+          description: Orçamento encontrado
           content:
             application/json:
               schema:
@@ -22,7 +22,7 @@ paths:
           $ref: '#/components/responses/NotFound'
   /budgets/{id}/approve:
     post:
-      summary: Approve a pending budget
+      summary: Aprova um orçamento pendente
       parameters:
         - $ref: '#/components/parameters/BudgetID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -38,7 +38,7 @@ paths:
                   type: string
       responses:
         '200':
-          description: Budget approved
+          description: Orçamento aprovado
           content:
             application/json:
               schema:
@@ -46,14 +46,14 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Invalid status transition
+          description: Transição de status inválida
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
   /budgets/{id}/reject:
     post:
-      summary: Reject a pending budget
+      summary: Rejeita um orçamento pendente
       parameters:
         - $ref: '#/components/parameters/BudgetID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -69,7 +69,7 @@ paths:
                   type: string
       responses:
         '200':
-          description: Budget rejected
+          description: Orçamento rejeitado
           content:
             application/json:
               schema:
@@ -77,14 +77,14 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Invalid status transition
+          description: Transição de status inválida
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
   /webhooks/mercadopago:
     post:
-      summary: Mercado Pago payment webhook notification
+      summary: Notificação de webhook de pagamento do Mercado Pago
       parameters:
         - name: X-Signature
           in: header
@@ -110,16 +110,16 @@ paths:
                       type: string
       responses:
         '200':
-          description: Webhook processed
+          description: Webhook processado
         '401':
-          description: Signature verification failed
+          description: Falha na verificação da assinatura
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
   /payments/{id}:
     get:
-      summary: Get a payment by ID
+      summary: Busca um pagamento pelo ID
       parameters:
         - name: id
           in: path
@@ -129,7 +129,7 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Payment found
+          description: Pagamento encontrado
           content:
             application/json:
               schema:
@@ -153,7 +153,7 @@ components:
         type: string
   responses:
     NotFound:
-      description: Resource not found
+      description: Recurso não encontrado
       content:
         application/problem+json:
           schema:
